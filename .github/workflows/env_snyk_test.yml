@@ -6,10 +6,14 @@ on:
       snyk_token:
         required: true
 
-      kosli_api_token:
-        required: true
-
     inputs:
+      kosli_service_account:
+        description: >
+          Kosli service account to act as, eg ci-reporter, through an OIDC
+          exchange by cyber-dojo/kosli-credentials.
+        required: true
+        type: string
+
       kosli_env:
         description: "Name of Kosli environment to find artifact running in"
         required: true
@@ -29,18 +33,26 @@ env:
 jobs:
   find-artifacts:
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     outputs:
       artifacts: ${{steps.set-artifacts.outputs.artifacts}}
     steps:
       - uses: cyber-dojo/harden-runner@main
       - uses: cyber-dojo/pinned-checkout@main
       - uses: cyber-dojo/setup-kosli-cli@main
-    
+
+      # `make artifacts` reads the environment's snapshot from Kosli.
+      - name: Get Kosli credentials
+        uses: cyber-dojo/kosli-credentials@main
+        with:
+          kosli_service_account: ${{inputs.kosli_service_account}}
+
       - name: Generate JSON for each Artifact in KOSLI_ENV for following job's strategy:matrix:include
         id: set-artifacts
         shell: bash
         env:
-          KOSLI_API_TOKEN: ${{secrets.kosli_api_token}}
           KOSLI_ENV: ${{inputs.kosli_env}}
         run: |
           artifacts="$(make artifacts | jq --raw-output --compact-output .)"
@@ -49,6 +61,9 @@ jobs:
 
   artifact-snyk-test:
     needs: find-artifacts
+    permissions:
+      id-token: write
+      contents: read
     strategy:
       matrix:
         include: ${{fromJSON(needs.find-artifacts.outputs.artifacts)}}
@@ -62,6 +77,6 @@ jobs:
       kosli_trail: ${{matrix.repo_name}}-${{matrix.artifact_fingerprint}}
       kosli_attestation_name: ${{matrix.repo_name}}.snyk-container-scan
       kosli_env: ${{inputs.kosli_env}}
+      kosli_service_account: ${{inputs.kosli_service_account}}
     secrets:
       snyk_token: ${{secrets.snyk_token}}
-      kosli_api_token: ${{secrets.kosli_api_token}}

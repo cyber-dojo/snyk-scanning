@@ -33,22 +33,28 @@ jobs:
     outputs:
       kosli_env: ${{steps.set-outputs.outputs.kosli_env}}
       kosli_flow: ${{steps.set-outputs.outputs.kosli_flow}}
-    env:
-      KOSLI_API_TOKEN: ${{ secrets.KOSLI_API_TOKEN }}
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: cyber-dojo/harden-runner@main
       - uses: cyber-dojo/setup-kosli-cli@main
+
+      - run: |
+          path=$(echo "${{github.workflow_ref}}" | sed 's|.*/.github|/.github|' | sed 's|@.*||')
+          URL="${{github.server_url}}/${{github.repository}}/blob/${{github.ref_name}}${path}"
+          echo "WORKFLOW_URL=${URL}" >> "$GITHUB_ENV"
+
+      - name: Get Kosli credentials
+        uses: cyber-dojo/kosli-credentials@main
+        with:
+          kosli_service_account: ${{vars.KOSLI_SERVICE_ACCOUNT}}
 
       - name: Create Flow
         run:
           kosli create flow ${KOSLI_FLOW}
             --description "Snyk vulns in ${KOSLI_ENV} artifacts"
             --use-empty-template
-
-      - run: |
-          path=$(echo "${{github.workflow_ref}}" | sed 's|.*/.github|/.github|' | sed 's|@.*||')
-          URL="${{github.server_url}}/${{github.repository}}/blob/${{github.ref_name}}${path}"
-          echo "WORKFLOW_URL=${URL}" >> "$GITHUB_ENV"
 
       - name: Tag the Flow
         run:
@@ -67,13 +73,16 @@ jobs:
 
   scan-aws-beta:
     needs: [setup-flow]
+    permissions:
+      id-token: write
+      contents: read
     uses: ./.github/workflows/env_snyk_test.yml
     with:
       kosli_env: ${{needs.setup-flow.outputs.kosli_env}}
       kosli_flow: ${{needs.setup-flow.outputs.kosli_flow}}
+      kosli_service_account: ${{vars.KOSLI_SERVICE_ACCOUNT}}
     secrets:
-      snyk_token:      ${{secrets.SNYK_TOKEN}}
-      kosli_api_token: ${{secrets.KOSLI_API_TOKEN}}
+      snyk_token: ${{secrets.SNYK_TOKEN}}
 
 
   notify-next-expiry:

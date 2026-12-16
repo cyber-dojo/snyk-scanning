@@ -172,9 +172,9 @@ jobs:
       kosli_flow: ${{ vars.KOSLI_FLOW }}
       kosli_trail: ${{ github.sha }}
       kosli_attestation_name: nginx.snyk-container-scan
+      kosli_service_account: ci-reporter
     secrets:
       snyk_token: ${{ secrets.SNYK_TOKEN }}
-      kosli_api_token: ${{ secrets.KOSLI_API_TOKEN }}
 ```
 
 Runs a Snyk container test against a single artifact, evaluates the results against a Rego
@@ -194,13 +194,14 @@ compliance policy, and makes an artifact-level attestation in Kosli. Attaches th
 | `snyk_version` | no | `v1.1300.2` | Version of Snyk CLI to use |
 | `raw_snyk_policy_url` | no | `.snyk` at `${{ github.sha }}` | URL of the `.snyk` policy file for the artifact's commit |
 | `attest_to_kosli` | no | `true` on main | Whether to record the generic artifact-level attestation |
+| `kosli_service_account` | no | `""` | eg `ci-reporter`. Kosli service account each job acts as, through an OIDC exchange by `cyber-dojo/setup-kosli-cli` on every host in `KOSLI_HOST`. Empty uses the `kosli_api_token` secret |
 
 **Secrets**
 
 | Name | Required | Description |
 |---|---|---|
 | `snyk_token` | yes | Snyk API token |
-| `kosli_api_token` | yes | Kosli API token |
+| `kosli_api_token` | no | Kosli API token, one per host in `KOSLI_HOST`, joined with commas. Used only when `kosli_service_account` is empty |
 
 **Outputs**
 

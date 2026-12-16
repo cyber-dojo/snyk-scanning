@@ -19,10 +19,19 @@ on:
     secrets:
       snyk_token:
         required: true
+      # Used only when kosli_service_account is empty.
       kosli_api_token:
-        required: true
+        required: false
 
     inputs:
+      kosli_service_account:
+        description: >
+          Kosli service account to act as, eg ci-reporter, through an OIDC
+          exchange by cyber-dojo/setup-kosli-cli. Empty uses kosli_api_token.
+        required: false
+        type: string
+        default: ""
+
       artifact_name:
         description: "Artifact name"
         required: true
@@ -87,7 +96,9 @@ env:
   KOSLI_ORG:       ${{vars.KOSLI_ORG}}     # cyber-dojo
   KOSLI_FLOW:      ${{inputs.kosli_flow}}
   KOSLI_TRAIL:     ${{inputs.kosli_trail}}
-  KOSLI_API_TOKEN: ${{secrets.kosli_api_token}}
+  # KOSLI_API_TOKEN is not set here. Each job gets it from setup-kosli-cli
+  # (the OIDC exchange) or the Export Kosli API key step after it, both
+  # through GITHUB_ENV, which an env: value here could hide.
 
   SNYK_CAT_NAME:        single-snyk-vuln
 
@@ -135,6 +146,14 @@ jobs:
     steps:
       - uses: cyber-dojo/harden-runner@main
       - uses: cyber-dojo/setup-kosli-cli@main
+        with:
+          kosli_service_account: ${{inputs.kosli_service_account}}
+      - name: Export Kosli API key
+        if: ${{inputs.kosli_service_account == ''}}
+        env:
+          API_KEY: ${{secrets.kosli_api_token}}
+        run: |
+          echo "KOSLI_API_TOKEN=${API_KEY}" >> "${GITHUB_ENV}"
 
       - uses: actions/checkout@v6
         with:
@@ -281,6 +300,9 @@ jobs:
     needs: [find-snyk-vulns]
     if: needs.find-snyk-vulns.outputs.vulns != '[]'
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     env:
       VULN_JSON: ${{toJSON(matrix)}}
       # Bare, because an upload-artifact name cannot contain a '/'
@@ -297,6 +319,14 @@ jobs:
       - uses: cyber-dojo/harden-runner@main
       - uses: cyber-dojo/pinned-checkout@main
       - uses: cyber-dojo/setup-kosli-cli@main
+        with:
+          kosli_service_account: ${{inputs.kosli_service_account}}
+      - name: Export Kosli API key
+        if: ${{inputs.kosli_service_account == ''}}
+        env:
+          API_KEY: ${{secrets.kosli_api_token}}
+        run: |
+          echo "KOSLI_API_TOKEN=${API_KEY}" >> "${GITHUB_ENV}"
 
       - name: Set the per-vuln attestation name
         run: |
@@ -407,6 +437,9 @@ jobs:
     outputs:
       vulns: ${{steps.set-vulns.outputs.vulns}}
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     env:
       TMP_VULNS_FILE: /tmp/vulns.json
       TMP_POLICY_INPUT_FILE: /tmp/policy_input.json
@@ -423,6 +456,14 @@ jobs:
       - uses: cyber-dojo/harden-runner@main
       - uses: cyber-dojo/pinned-checkout@main
       - uses: cyber-dojo/setup-kosli-cli@main
+        with:
+          kosli_service_account: ${{inputs.kosli_service_account}}
+      - name: Export Kosli API key
+        if: ${{inputs.kosli_service_account == ''}}
+        env:
+          API_KEY: ${{secrets.kosli_api_token}}
+        run: |
+          echo "KOSLI_API_TOKEN=${API_KEY}" >> "${GITHUB_ENV}"
 
       - uses: actions/download-artifact@v8
         with:

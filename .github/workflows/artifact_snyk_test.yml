@@ -516,13 +516,14 @@ jobs:
         run: |
           jq '{vulns: .}' "${TMP_VULNS_FILE}" > "${TMP_POLICY_INPUT_FILE}"
 
+          # The evaluation is local, so it needs no token. The first host only
+          # keeps --debug from writing multi-host output to stdout.
           kosli evaluate input \
             --input-file "${TMP_POLICY_INPUT_FILE}" \
             --policy "${SNYK_SCANNING_REGO_POLICY_FILE}" \
             --params "@${SNYK_SCANNING_REGO_PARAMS_FILE}" \
             --output-rule vuln_reports \
             --host="${KOSLI_HOST%%,*}" \
-            --api-token="${KOSLI_API_TOKEN%%,*}" \
             --debug=true \
             --no-assert \
             --output=json > "${TMP_EVALUATION_FILE}"

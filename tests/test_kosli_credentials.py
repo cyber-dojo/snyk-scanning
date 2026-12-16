@@ -88,18 +88,19 @@ def all_jobs():
             for job_id, job in workflow(filename)["jobs"].items()]
 
 
-def calls_kosli_server(step):
-    """Return whether the step runs a command that needs a Kosli token."""
+def needs_kosli_token(step):
+    """Return whether the step calls the Kosli server or reads KOSLI_API_TOKEN itself."""
     run = step.get("run", "")
     commands = KOSLI_COMMAND.findall(run)
     return (any(not command.startswith(LOCAL_KOSLI_COMMANDS) for command in commands)
-            or any(command in run for command in KOSLI_CALLING_COMMANDS))
+            or any(command in run for command in KOSLI_CALLING_COMMANDS)
+            or "KOSLI_API_TOKEN" in run)
 
 
 def kosli_jobs():
     """Return (filename, job id, job) for every job with a step that calls the Kosli server."""
     return [(filename, job_id, job) for filename, job_id, job in all_jobs()
-            if any(calls_kosli_server(step) for step in job.get("steps", []))]
+            if any(needs_kosli_token(step) for step in job.get("steps", []))]
 
 
 def kosli_workflow_callers():
@@ -174,13 +175,13 @@ def test_3c9d4106():
 
 @pytest.mark.parametrize("filename,job_id,job", kosli_jobs(), ids=ids(kosli_jobs()))
 def test_3c9d4107(filename, job_id, job):
-    """Each step that calls the Kosli server comes straight after the credentials step or another such step."""
+    """Each step that needs a Kosli token comes straight after the credentials step or another such step."""
     steps = job["steps"]
     stale = [step.get("name") for before, step in zip(steps, steps[1:])
-             if calls_kosli_server(step)
-             and not calls_kosli_server(before)
+             if needs_kosli_token(step)
+             and not needs_kosli_token(before)
              and before.get("uses") != KOSLI_CREDENTIALS]
-    assert (stale, calls_kosli_server(steps[0])) == ([], False)
+    assert (stale, needs_kosli_token(steps[0])) == ([], False)
 
 
 def test_3c9d4108():
@@ -205,6 +206,19 @@ def test_3c9d4109(filename, job_id, job):
                 "with": {"kosli_service_account": service_account(filename)},
             })
     assert found == expected
+
+
+@pytest.mark.parametrize("filename,job_id,job", kosli_jobs(), ids=ids(kosli_jobs()))
+def test_3c9d4112(filename, job_id, job):
+    """Each step that needs a Kosli token runs only when the credentials step before it runs."""
+    credentials_if = None
+    uncovered = []
+    for step in job["steps"]:
+        if step.get("uses") == KOSLI_CREDENTIALS:
+            credentials_if = step.get("if")
+        elif needs_kosli_token(step) and credentials_if not in (None, step.get("if")):
+            uncovered.append(step.get("name"))
+    assert uncovered == []
 
 
 def test_3c9d4110():
